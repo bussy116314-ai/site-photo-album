@@ -57,6 +57,7 @@ main{padding:0 0 calc(130px + var(--safe-b))}
 .site .meta{padding:10px 12px}
 .site .meta b{display:block;font-size:16px}
 .site .meta span{font-size:13px;color:var(--mut)}
+.site.none{opacity:.55}
 .site.new{border:2px dashed var(--acc);background:transparent}
 .sec{padding:18px 16px 4px;font-size:18px;font-weight:700;margin:0}
 .note{padding:0 16px;color:var(--mut);font-size:14px;margin:4px 0}
@@ -121,10 +122,10 @@ nav button[aria-current=true]{color:var(--ink);font-weight:700}
 <main id="main"></main>
 
 <nav id="nav">
- <button data-v="all" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>전체</button>
+ <button data-v="cats" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h7l2 2h9v10H3z"/></svg>종류별</button>
  <button data-v="sites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>현장</button>
  <button id="shoot" aria-label="사진 찍기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
- <button data-v="cats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h7l2 2h9v10H3z"/></svg>종류</button>
+ <button data-v="all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>전체 사진</button>
  <button data-v="fav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>즐겨찾기</button>
 </nav>
 <div class="selbar" id="selbar"><span id="selN">0장 선택</span><button id="sShare">공유</button><button id="sMove">옮기기</button><button id="sDel">삭제</button><button id="sDone">완료</button></div>
@@ -187,7 +188,7 @@ const get = (s, k) => tx(s,'readonly', o => o.get(k));
 
 /* ---------- 상태 ---------- */
 let photos = [], sites = [], cats = DEFAULT_CATS;
-let view = 'all', filter = null, siteOpen = null, selecting = false; const sel = new Set();
+let view = 'cats', filter = null, siteOpen = null, catOpen = null, selecting = false; const sel = new Set();
 let vList = [], vIdx = 0;
 const urls = new Map();
 const thumbUrl = p => { let u = urls.get(p.id); if (!u) { u = URL.createObjectURL(p.thumb); urls.set(p.id, u); } return u; };
@@ -374,19 +375,41 @@ function render(){
   $('addSite').onclick = addSiteHere;
   return;
  }
+ if (view === 'cats' && !catOpen && photos.length) {
+  chips.innerHTML = ''; $('selBtn').hidden = true;
+  $('title').firstChild.textContent = '현장 사진첩';
+  $('sub').textContent = `${photos.length}장 · 종류를 누르면 사진이 보여요`;
+  const groups = cats.map(c => ({id:c.id, name:c.name, ps:photos.filter(p => p.cat === c.id).sort(byNew)}));
+  const wait = photos.filter(p => !p.cat).sort(byNew);
+  if (wait.length) groups.unshift({id:'_', name:'분류 중', ps:wait});
+  groups.sort((x, y) => (y.ps.length > 0) - (x.ps.length > 0));
+  let h = '<div class="sites">';
+  for (const g of groups) h += `<button class="site${g.ps.length ? '' : ' none'}" data-cat="${esc(g.id)}">${g.ps.length ? cover(g.ps) : '<div class="cov"></div>'}<div class="meta"><b>${esc(g.name)}</b><span>${g.ps.length ? g.ps.length + '장 · 최근 ' + esc(dayLabel(g.ps[0].t)) : '아직 없음'}</span></div></button>`;
+  main.innerHTML = h + '</div><p class="note" style="margin-top:12px">종류 이름은 설정에서 바꾸거나 추가할 수 있어요.</p>';
+  main.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { catOpen = b.dataset.cat; render(); scrollTo(0, 0); });
+  return;
+ }
  let base = photos;
  if (view === 'sites') { const s = sites.find(s => s.id === siteOpen); base = photos.filter(p => p.site === siteOpen); $('title').firstChild.textContent = s?.name || '현장'; $('sub').innerHTML = `<button class="hbtn" id="backSites" style="min-height:32px;padding:0 10px;font-size:13px">‹ 현장 목록</button> <button class="hbtn" id="editSite" style="min-height:32px;padding:0 10px;font-size:13px">이름 바꾸기·삭제</button>`; }
  else if (view === 'fav') { base = photos.filter(p => p.fav); $('title').firstChild.textContent = '즐겨찾기'; $('sub').textContent = `${base.length}장`; }
- else if (view === 'cats') { $('title').firstChild.textContent = '종류별'; $('sub').textContent = 'AI가 사진을 보고 나눴어요. 틀리면 옮겨주세요, 다음부터 더 잘 맞혀요'; }
- else { $('title').firstChild.textContent = '현장 사진첩'; $('sub').textContent = `${photos.length}장 · 찍으면 AI가 알아서 정리해요`; }
+ else if (view === 'cats' && catOpen) { base = photos.filter(p => catOpen === '_' ? !p.cat : p.cat === catOpen); $('title').firstChild.textContent = catOpen === '_' ? '분류 중' : catName(catOpen); $('sub').innerHTML = `<button class="hbtn" id="backCats" style="min-height:32px;padding:0 10px;font-size:13px">‹ 종류 목록</button>`; }
+ else if (view === 'cats') { $('title').firstChild.textContent = '현장 사진첩'; $('sub').textContent = '찍으면 AI가 알아서 정리해요'; }
+ else { $('title').firstChild.textContent = '전체 사진'; $('sub').textContent = `${photos.length}장`; }
  // 칩: 종류 필터
  const counts = {}; base.forEach(p => counts[p.cat || '_'] = (counts[p.cat || '_'] || 0) + 1);
+ if (view === 'cats') {
+  const sc = {}; base.forEach(p => sc[p.site || ''] = (sc[p.site || ''] || 0) + 1);
+  let ch = Object.keys(sc).length > 1 || (catOpen && Object.keys(sc)[0]) ? chip('', '전체', base.length, !filter) : '';
+  if (ch) { for (const s of sites) if (sc[s.id]) ch += chip(s.id, s.name, sc[s.id], filter === s.id); if (sc['']) ch += chip('-', '현장 없음', sc[''], filter === '-'); }
+  chips.innerHTML = ch;
+  chips.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f || null; render(); });
+ }
  let ch = chip('', '전체', base.length, !filter);
  for (const c of cats) if (counts[c.id] || view === 'cats') ch += chip(c.id, c.name, counts[c.id] || 0, filter === c.id);
  if (counts._) ch += chip('_', '분류 중', counts._, filter === '_');
- chips.innerHTML = ch;
- chips.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f || null; render(); });
- list = base.filter(p => !filter || (filter === '_' ? !p.cat : p.cat === filter)).sort(byNew);
+ if (view !== 'cats') { chips.innerHTML = ch;
+ chips.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f || null; render(); }); }
+ list = base.filter(p => !filter || (view === 'cats' ? (filter === '-' ? !p.site : p.site === filter) : (filter === '_' ? !p.cat : p.cat === filter))).sort(byNew);
  vList = list;
  if (!photos.length) main.innerHTML = `<div class="empty"><h2>아래 주황색 버튼으로 찍어보세요</h2><p>여기서 찍은 사진은 핸드폰 사진 앱과 섞이지 않고 이 앱에만 저장돼요. 찍자마자 AI가 일터, 운행, 인물 같은 종류로 나누고, 현장에서 찍으면 그 현장 폴더에 들어가요.</p><div class="row"><button id="importBtn">앨범에서 가져오기</button></div></div>`;
  else if (!list.length) main.innerHTML = `<div class="empty"><h2>사진이 없어요</h2><p>${view === 'fav' ? '사진을 열고 ☆를 누르면 여기 모여요.' : '이 조건에 맞는 사진이 아직 없어요.'}</p></div>`;
@@ -394,9 +417,10 @@ function render(){
  main.querySelectorAll('.ph').forEach(b => b.onclick = () => tapPhoto(b.dataset.id));
  $('importBtn') && ($('importBtn').onclick = () => $('pick').click());
  $('backSites') && ($('backSites').onclick = () => { siteOpen = null; render(); });
+ $('backCats') && ($('backCats').onclick = () => { catOpen = null; filter = null; render(); });
  $('editSite') && ($('editSite').onclick = () => editSite(siteOpen));
 }
-document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; filter = null; siteOpen = null; endSel(); render(); scrollTo(0, 0); });
+document.querySelectorAll('nav [data-v]').forEach(b => b.onclick = () => { view = b.dataset.v; filter = null; siteOpen = null; catOpen = null; endSel(); render(); scrollTo(0, 0); });
 
 /* ---------- 선택 모드 ---------- */
 function tapPhoto(id){
